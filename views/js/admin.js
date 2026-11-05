@@ -124,6 +124,9 @@
         helper: function (e, tr) {
           var cells = tr.children();
           var helper = tr.clone();
+          // la copia que se arrastra no puede llevar los mismos name/id: los radios con el mismo name
+          // son un solo grupo y la copia le quitaba la marca al original
+          helper.find('input, label').removeAttr('name').removeAttr('id').removeAttr('for');
           helper.children().each(function (i) {
             window.jQuery(this).width(cells.eq(i).width());
           });

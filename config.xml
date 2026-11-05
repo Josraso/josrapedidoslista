@@ -2,7 +2,7 @@
 <module>
     <name>josrapedidoslista</name>
     <displayName><![CDATA[Columnas del listado de pedidos]]></displayName>
-    <version><![CDATA[1.0.0]]></version>
+    <version><![CDATA[1.0.1]]></version>
     <description><![CDATA[Elige, ordena y renombra las columnas del listado de pedidos y añade otras con datos del pedido. Todas se pueden filtrar.]]></description>
     <author><![CDATA[josra]]></author>
     <tab><![CDATA[administration]]></tab>
