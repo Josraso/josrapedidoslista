@@ -1,9 +1,15 @@
-#jpl-table td { vertical-align: middle; }
-#jpl-table .jpl-handle { cursor: move; color: #6c868e; }
-#jpl-table tr.jpl-off td { opacity: .6; }
-#jpl-table tr.jpl-off td:nth-child(3) { opacity: 1; }
-#jpl-table .jpl-name + .jpl-name { margin-top: 4px; }
-#jpl-table .help-block { margin: 4px 0 0; }
-#jpl-table tr.ui-sortable-helper { display: table; background: #fff; }
-#jpl-table .jpl-placeholder td { height: 48px; background: #f4fcfd; border: 1px dashed #25b9d7; }
+.jpl-table td { vertical-align: middle; }
+.jpl-table .jpl-handle { cursor: move; color: #6c868e; }
+.jpl-table tr.jpl-off td { opacity: .6; }
+.jpl-table tr.jpl-off td:nth-child(3) { opacity: 1; }
+.jpl-table tr.jpl-fixed td { background: #f8fbfc; }
+.jpl-table .jpl-name + .jpl-name { margin-top: 4px; }
+.jpl-table .help-block { margin: 4px 0 0; }
+.jpl-table tr.ui-sortable-helper { display: table; background: #fff; }
+.jpl-table .jpl-placeholder td { height: 48px; background: #f4fcfd; border: 1px dashed #25b9d7; }
 .jpl-toolbar { margin-bottom: 10px; }
+.jpl-tabs { margin-bottom: 15px; }
+@media (max-width: 767px) {
+  .jpl-toolbar .text-right { text-align: left; margin-top: 8px; }
+  .jpl-toolbar .btn-group { margin-bottom: 6px; }
+}

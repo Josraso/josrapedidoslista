@@ -1,0 +1,17 @@
+/* Ficha del pedido: columnas añadidas a la tabla de productos */
+#orderProductsTable.jpl-show-location .cellProductLocation.d-none { display: table-cell !important; }
+#orderProductsTable .jpl-cell { vertical-align: middle; }
+#orderProductsTable td.jpl-cell { white-space: nowrap; }
+#orderProductsTable td.jpl-jpl_supplier,
+#orderProductsTable td.jpl-jpl_manufacturer,
+#orderProductsTable td.jpl-jpl_discount { white-space: normal; }
+#orderProductsTable .jpl-mobile { display: none; }
+@media (max-width: 767.98px) {
+  #orderProductsTable .jpl-cell { display: none; }
+  #orderProductsTable .jpl-mobile { display: block; margin-top: 4px; }
+  #orderProductsTable .jpl-mobile small { display: block; color: #6c868e; }
+}
+@media print {
+  #orderProductsTable .jpl-cell { display: table-cell; }
+  #orderProductsTable .jpl-mobile { display: none; }
+}

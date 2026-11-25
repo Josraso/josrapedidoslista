@@ -1,12 +1,13 @@
 <?php
 /**
- * Columnas del listado de pedidos (PrestaShop 9)
+ * Columnas del listado de pedidos y de la tabla de productos del pedido (PrestaShop 9)
  *
  * Elige qué columnas se ven en Pedidos > Pedidos, en qué orden y con qué
  * nombre. Añade columnas con datos del pedido que PrestaShop guarda pero no
  * muestra (transportista, factura, importes, direcciones...). Todas se
- * pueden filtrar y ordenar. La configuración es la misma para todos los
- * empleados.
+ * pueden filtrar y ordenar. En la ficha del pedido añade columnas a la tabla
+ * de productos (EAN13, coste, margen, peso...). La configuración es la misma
+ * para todos los empleados.
  *
  * @author    josra
  * @copyright josra
@@ -16,11 +17,16 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
+require_once __DIR__ . '/classes/JosrapedidoslistaUpdater.php';
 require_once __DIR__ . '/classes/JosrapedidoslistaGrid.php';
+require_once __DIR__ . '/classes/JosrapedidoslistaProducts.php';
 
 class Josrapedidoslista extends Module
 {
     const CFG = 'JPL_COLUMNS';
+
+    /** Controlador de las llamadas AJAX: va oculto (sin entrada en el menú) */
+    const AJAX_CONTROLLER = 'AdminJosrapedidoslista';
 
     /** @var array|null */
     private $catalogCache;
@@ -29,7 +35,7 @@ class Josrapedidoslista extends Module
     {
         $this->name = 'josrapedidoslista';
         $this->tab = 'administration';
-        $this->version = '1.0.1';
+        $this->version = '1.1.0';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -38,7 +44,12 @@ class Josrapedidoslista extends Module
         parent::__construct();
 
         $this->displayName = $this->l('Columnas del listado de pedidos');
-        $this->description = $this->l('Elige, ordena y renombra las columnas del listado de pedidos y añade otras con datos del pedido. Todas se pueden filtrar.');
+        $this->description = $this->l('Elige, ordena y renombra las columnas del listado de pedidos y de la tabla de productos del pedido, y añade otras con datos del pedido.');
+    }
+
+    public function getUpdater()
+    {
+        return new JosrapedidoslistaUpdater($this);
     }
 
     public function install()
@@ -48,23 +59,57 @@ class Josrapedidoslista extends Module
 
     public function uninstall()
     {
+        $this->getUpdater()->notifyUninstall();
+        foreach (['TS', 'INFO', 'SU', 'LT'] as $k) {
+            Configuration::deleteByName('JOSRAPEDIDOSLISTA_UPD_' . $k);
+        }
         Configuration::deleteByName(self::CFG);
+        Configuration::deleteByName(JosrapedidoslistaProducts::CFG);
         $this->clearSavedFilters();
+        $id = (int) Tab::getIdFromClassName(self::AJAX_CONTROLLER);
+        if ($id) {
+            $tab = new Tab($id);
+            $tab->delete();
+        }
 
         return parent::uninstall();
     }
 
-    /** también se llama al abrir la configuración: por si se subió por FTP */
-    private function fixHooks()
+    /** también se llama al abrir la configuración y al actualizar: por si se subió por FTP */
+    public function fixHooks()
     {
         $ok = true;
-        foreach (['actionOrderGridDefinitionModifier', 'actionOrderGridQueryBuilderModifier'] as $hook) {
+        foreach (['actionOrderGridDefinitionModifier', 'actionOrderGridQueryBuilderModifier', 'displayAdminOrderMain'] as $hook) {
             if (!$this->isRegisteredInHook($hook)) {
                 $ok = $this->registerHook($hook) && $ok;
             }
         }
 
-        return $ok;
+        return $this->getUpdater()->registerHooks() && $this->installAjaxTab() && $ok;
+    }
+
+    /** Pestaña oculta (sin entrada en el menú) para el controlador AJAX: así PrestaShop le da token y permisos */
+    private function installAjaxTab()
+    {
+        if ((int) Tab::getIdFromClassName(self::AJAX_CONTROLLER)) {
+            return true;
+        }
+        $tab = new Tab();
+        $tab->class_name = self::AJAX_CONTROLLER;
+        $tab->module = $this->name;
+        $tab->id_parent = -1;
+        $tab->active = 0;
+        $tab->name = [];
+        foreach (Language::getLanguages(false) as $lang) {
+            $tab->name[(int) $lang['id_lang']] = 'Columnas de pedidos';
+        }
+
+        return (bool) $tab->add();
+    }
+
+    private function products()
+    {
+        return new JosrapedidoslistaProducts($this);
     }
 
     /* ================= hooks ================= */
@@ -95,6 +140,51 @@ class Josrapedidoslista extends Module
             );
         } catch (\Throwable $e) {
             $this->log('No se pudieron añadir los datos de las columnas extra al listado de pedidos: ' . $e->getMessage());
+        }
+    }
+
+    /** Aviso al servidor de actualizaciones y JS de la ficha del pedido */
+    public function hookActionAdminControllerSetMedia($params)
+    {
+        $this->getUpdater()->maybePing();
+        $controller = $this->context->controller;
+        if ($controller && isset($controller->controller_name) && $controller->controller_name === 'AdminOrders') {
+            $controller->addCSS($this->_path . 'views/css/order.css?v=' . $this->version);
+            $controller->addJS($this->_path . 'views/js/order.js?v=' . $this->version);
+        }
+    }
+
+    /** PS 8.1+: la versión nueva aparece en Gestor de módulos > Actualizaciones */
+    public function hookActionListModules($params)
+    {
+        return $this->getUpdater()->getNativeModuleList();
+    }
+
+    /** Datos de las columnas extra de la tabla de productos: el JS los coloca en la tabla */
+    public function hookDisplayAdminOrderMain($params)
+    {
+        if (empty($params['id_order'])) {
+            return '';
+        }
+        try {
+            $products = $this->products();
+            $cfg = $products->jsConfig((int) $this->context->language->id);
+            if (!$cfg['columns'] && !$cfg['showLocation']) {
+                return '';
+            }
+            $order = new Order((int) $params['id_order']);
+            $cfg['idOrder'] = (int) $order->id;
+            $cfg['hasInvoice'] = (bool) $order->hasInvoice();
+            $cfg['lines'] = $cfg['columns'] ? $products->lines((int) $order->id) : [];
+            $cfg['ajax'] = $this->context->link->getAdminLink(self::AJAX_CONTROLLER) . '&ajax=1&action=lines&id_order=' . (int) $order->id;
+
+            return '<script type="application/json" id="jpl-order-data">'
+                . json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE)
+                . '</script>';
+        } catch (\Throwable $e) {
+            $this->log('No se pudieron preparar las columnas de la tabla de productos del pedido: ' . $e->getMessage());
+
+            return '';
         }
     }
 
@@ -302,8 +392,10 @@ class Josrapedidoslista extends Module
 
     public function getContent()
     {
+        $updater = $this->getUpdater();
+        $out = $updater->processRequest();
         $this->fixHooks();
-        $out = '';
+        $tab = Tools::getValue('jpl_tab') === 'products' ? 'products' : 'list';
 
         if (Tools::isSubmit('submitJplReset')) {
             Configuration::deleteByName(self::CFG);
@@ -311,6 +403,13 @@ class Josrapedidoslista extends Module
             $out .= $this->displayConfirmation($this->l('Se han restaurado las columnas de PrestaShop, con su orden y nombres originales. También se han quitado los filtros guardados del listado.'));
         } elseif (Tools::isSubmit('submitJplSave')) {
             $out .= $this->processSave();
+        } elseif (Tools::isSubmit('submitJplProductsReset')) {
+            $tab = 'products';
+            Configuration::deleteByName(JosrapedidoslistaProducts::CFG);
+            $out .= $this->displayConfirmation($this->l('La tabla de productos del pedido vuelve a ser la de PrestaShop: sin columnas añadidas y con los nombres de siempre.'));
+        } elseif (Tools::isSubmit('submitJplProductsSave')) {
+            $tab = 'products';
+            $out .= $this->processProductsSave();
         }
 
         $this->context->controller->addJqueryUI('ui.sortable');
@@ -334,7 +433,25 @@ class Josrapedidoslista extends Module
             ];
         }
 
+        $pcat = $this->products()->catalog();
+        $prows = [];
+        foreach ($this->products()->getSettings() as $r) {
+            $col = $pcat[$r['id']];
+            $prows[] = [
+                'id' => $r['id'],
+                'on' => $r['on'],
+                'names' => $r['names'],
+                'label' => $col['label'],
+                'native' => $col['native'],
+                'switch' => $col['switch'],
+                'help' => $col['help'],
+                'search' => Tools::strtolower($col['label'] . ' ' . $r['id']),
+            ];
+        }
+
+        $lastOrder = (int) Db::getInstance()->getValue('SELECT MAX(id_order) FROM `' . _DB_PREFIX_ . 'orders`');
         $this->context->smarty->assign([
+            'jpl_tab' => $tab,
             'jpl_rows' => $rows,
             'jpl_langs' => Language::getLanguages(false),
             'jpl_action' => $this->adminUrl(),
@@ -343,9 +460,35 @@ class Josrapedidoslista extends Module
                 return $r['on'];
             })),
             'jpl_total' => count($rows),
+            'jpl_prows' => $prows,
+            'jpl_pvisible' => count(array_filter($prows, function ($r) {
+                return $r['on'];
+            })),
+            'jpl_gift_active' => JosrapedidoslistaProducts::giftActive(),
+            'jpl_gift_installed' => (bool) Module::getModuleIdByName('josra_giftproduct'),
+            'jpl_last_order_url' => $lastOrder ? $this->context->link->getAdminLink('AdminOrders', true, [], ['id_order' => $lastOrder, 'vieworder' => 1]) : '',
         ]);
+        $forms = $this->display(__FILE__, 'views/templates/admin/configure.tpl');
 
-        return $out . $this->display(__FILE__, 'views/templates/admin/configure.tpl');
+        $info = $updater->getInfo();
+        $panel = $updater->renderPanel();
+
+        return !empty($info['update_available']) ? $out . $panel . $forms : $out . $forms . $panel;
+    }
+
+    private function processProductsSave()
+    {
+        $order = Tools::getValue('jpl_order');
+        if (!is_array($order) || !$order) {
+            return $this->displayError($this->l('No se ha guardado: el formulario llegó sin la lista de columnas. Puede que el servidor haya cortado el envío (max_input_vars). Recargue la página e inténtelo de nuevo.'));
+        }
+        $on = Tools::getValue('jpl_on');
+        $names = Tools::getValue('jpl_name');
+        $n = $this->products()->save($order, is_array($on) ? $on : [], is_array($names) ? $names : []);
+
+        return $this->displayConfirmation($n
+            ? sprintf($this->l('Guardado: %d columnas añadidas a la tabla de productos del pedido.'), $n)
+            : $this->l('Guardado: la tabla de productos del pedido queda sin columnas añadidas.'));
     }
 
     private function processSave()

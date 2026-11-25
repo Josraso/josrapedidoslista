@@ -1,4 +1,6 @@
 /**
+ * Configuración: dos pestañas con la misma forma (listado de pedidos y productos del pedido).
+ *
  * @author    josra
  * @copyright josra
  * @license   Comercial
@@ -14,14 +16,14 @@
     }
   }
 
-  ready(function () {
-    var table = document.getElementById('jpl-table');
+  function setup(form) {
+    var table = form.querySelector('.jpl-table');
     if (!table) {
       return;
     }
     var tbody = table.querySelector('tbody');
-    var counter = document.getElementById('jpl-count');
-    var search = document.getElementById('jpl-search');
+    var counter = form.querySelector('.jpl-count');
+    var search = form.querySelector('.jpl-search');
     var show = 'all';
 
     function rows() {
@@ -29,6 +31,9 @@
     }
 
     function isOn(tr) {
+      if (tr.querySelector('.jpl-always')) {
+        return true;
+      }
       var r = tr.querySelector('input[type=radio][value="1"]');
       return !!(r && r.checked);
     }
@@ -36,7 +41,7 @@
     function refresh() {
       var all = rows();
       var on = 0;
-      all.forEach(function (tr, i) {
+      all.forEach(function (tr) {
         var visible = isOn(tr);
         if (visible) {
           on++;
@@ -96,17 +101,18 @@
       search.addEventListener('input', applyFilter);
     }
 
-    Array.prototype.forEach.call(document.querySelectorAll('[data-jpl-show]'), function (b) {
+    var showBtns = form.querySelectorAll('[data-jpl-show]');
+    Array.prototype.forEach.call(showBtns, function (b) {
       b.addEventListener('click', function () {
         show = b.getAttribute('data-jpl-show');
-        Array.prototype.forEach.call(document.querySelectorAll('[data-jpl-show]'), function (o) {
+        Array.prototype.forEach.call(showBtns, function (o) {
           o.classList.toggle('active', o === b);
         });
         applyFilter();
       });
     });
 
-    var reset = document.getElementById('jpl-reset');
+    var reset = form.querySelector('.jpl-reset');
     if (reset) {
       reset.addEventListener('click', function (e) {
         if (!window.confirm(reset.getAttribute('data-confirm'))) {
@@ -115,7 +121,8 @@
       });
     }
 
-    // arrastrar con jQuery UI si está cargado; si no, quedan las flechas
+    // arrastrar con jQuery UI si está cargado; si no, quedan las flechas.
+    // Las columnas de PrestaShop (jpl-fixed) no tienen asa: no se mueven, pero se puede soltar entre ellas.
     if (window.jQuery && window.jQuery.fn && window.jQuery.fn.sortable) {
       window.jQuery(tbody).sortable({
         handle: '.jpl-handle',
@@ -144,5 +151,9 @@
     }
 
     refresh();
+  }
+
+  ready(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('form.jpl-form'), setup);
   });
 })();
