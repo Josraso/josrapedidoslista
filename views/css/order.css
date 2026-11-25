@@ -1,4 +1,5 @@
 /* Ficha del pedido: columnas añadidas a la tabla de productos */
+#orderProductsTable .jpl-hide { display: none !important; }
 #orderProductsTable.jpl-show-location .cellProductLocation.d-none { display: table-cell !important; }
 #orderProductsTable .jpl-cell { vertical-align: middle; }
 #orderProductsTable td.jpl-cell { white-space: nowrap; }

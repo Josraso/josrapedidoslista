@@ -126,7 +126,7 @@
     </div>
 
     <div class="alert alert-info">
-      <p>{l s='Son las columnas de la tabla «Productos» de la ficha de cada pedido. Active las que quiera añadir y póngalas donde quiera: arrástrelas (o use las flechas) entre las de PrestaShop, que llevan candado y no cambian de orden. La imagen, el nombre del producto y los botones van siempre en su sitio.' mod='josrapedidoslista'}</p>
+      <p>{l s='Son las columnas de la tabla «Productos» de la ficha de cada pedido. Active las que quiera añadir y póngalas donde quiera: arrástrelas (o use las flechas) entre las de PrestaShop, que llevan candado y no cambian de orden. La imagen, el nombre del producto y los botones van siempre en su sitio. De las de PrestaShop se pueden ocultar «Disponible» y «Reembolsado», que solo enseñan datos; las demás no, porque al editar un producto del pedido sus campos van en esas columnas.' mod='josrapedidoslista'}</p>
       <p>{l s='Los datos salen de lo que se guardó en el pedido (precio, coste, peso, EAN13...), así que no cambian si después se modifica la ficha del producto. En el móvil, las columnas añadidas se ven debajo del nombre del producto.' mod='josrapedidoslista'}</p>
       {if !$jpl_gift_active}
         <p>{if $jpl_gift_installed}{l s='La columna «Regalo» aparece cuando el módulo Producto regalo esté activo.' mod='josrapedidoslista'}{else}{l s='Con el módulo Producto regalo instalado y activo aparece también la columna «Regalo».' mod='josrapedidoslista'}{/if}</p>

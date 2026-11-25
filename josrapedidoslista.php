@@ -35,7 +35,7 @@ class Josrapedidoslista extends Module
     {
         $this->name = 'josrapedidoslista';
         $this->tab = 'administration';
-        $this->version = '1.1.0';
+        $this->version = '1.1.1';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -169,7 +169,7 @@ class Josrapedidoslista extends Module
         try {
             $products = $this->products();
             $cfg = $products->jsConfig((int) $this->context->language->id);
-            if (!$cfg['columns'] && !$cfg['showLocation']) {
+            if (!$cfg['columns'] && !$cfg['showLocation'] && !$cfg['hide']) {
                 return '';
             }
             $order = new Order((int) $params['id_order']);

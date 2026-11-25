@@ -40,7 +40,8 @@
       table.classList.add('jpl-show-location');
     }
     var cols = cfg.columns || [];
-    if (!cols.length) {
+    var hide = cfg.hide || [];
+    if (!cols.length && !hide.length) {
       return;
     }
     var lines = cfg.lines || {};
@@ -75,6 +76,29 @@
       return cells.length ? cells[cells.length - 1] : null;
     }
 
+    /** como cellAt, pero solo si la posición existe de verdad (para ocultar no vale «la última») */
+    function exactCellAt(cells, idx) {
+      var pos = 0;
+      for (var i = 0; i < cells.length; i++) {
+        var span = parseInt(cells[i].getAttribute('colspan') || '1', 10) || 1;
+        if (idx >= pos && idx < pos + span) {
+          return span === 1 ? cells[i] : null;
+        }
+        pos += span;
+      }
+      return null;
+    }
+
+    /** columnas de PrestaShop que solo enseñan datos (Disponible, Reembolsado) y se han ocultado */
+    function hideNatives(cells) {
+      hide.forEach(function (key) {
+        var c = exactCellAt(cells, ANCHOR[key]);
+        if (c) {
+          c.classList.add('jpl-hide');
+        }
+      });
+    }
+
     function orderDetailId(tr) {
       var m = /^orderProduct_(\d+)$/.exec(tr.id || '');
       return m ? m[1] : null;
@@ -93,6 +117,7 @@
       if (!cells.length) {
         return;
       }
+      hideNatives(cells);
       var id = kind === 'product' ? orderDetailId(tr) : null;
       var last = {};
       cols.forEach(function (col) {
@@ -170,7 +195,8 @@
       if (!wide.hasAttribute('data-jpl-colspan')) {
         wide.setAttribute('data-jpl-colspan', wide.getAttribute('colspan'));
       }
-      wide.setAttribute('colspan', String((parseInt(wide.getAttribute('data-jpl-colspan'), 10) || 1) + cols.length));
+      // las ocultas (Disponible, Reembolsado) se restan: siempre caen dentro de la celda ancha
+      wide.setAttribute('colspan', String(Math.max(1, (parseInt(wide.getAttribute('data-jpl-colspan'), 10) || 1) + cols.length - hide.length)));
       tr.setAttribute('data-jpl', '1');
     }
 

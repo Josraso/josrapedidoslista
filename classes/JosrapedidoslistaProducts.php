@@ -56,8 +56,9 @@ class JosrapedidoslistaProducts
         $c['location'] = ['native' => 1, 'anchor' => 'location', 'label' => $t->trans('Stock location', [], 'Admin.Orderscustomers.Feature'),
             'switch' => 1, 'help' => $this->l('PrestaShop solo la enseña si algún producto del pedido tiene ubicación. Activada, sale siempre.')];
         $c['refunded'] = ['native' => 1, 'anchor' => 'refunded', 'label' => $t->trans('Refunded', [], 'Admin.Orderscustomers.Feature'),
-            'help' => $this->l('Solo sale si hay devoluciones.')];
-        $c['available'] = ['native' => 1, 'anchor' => 'available', 'label' => $t->trans('Available', [], 'Admin.Global')];
+            'switch' => 1, 'hideable' => 1, 'help' => $this->l('Sí: como en PrestaShop, sale solo si hay devoluciones. No: no sale nunca.')];
+        $c['available'] = ['native' => 1, 'anchor' => 'available', 'label' => $t->trans('Available', [], 'Admin.Global'),
+            'switch' => 1, 'hideable' => 1, 'help' => $this->l('Stock que hay ahora del producto. No: no sale.')];
         $c['total'] = ['native' => 1, 'anchor' => 'total', 'label' => $t->trans('Total', [], 'Admin.Global')];
         $c['invoice'] = ['native' => 1, 'anchor' => 'invoice', 'label' => $t->trans('Invoice', [], 'Admin.Global'),
             'help' => $this->l('Solo sale si el pedido tiene factura.')];
@@ -67,11 +68,11 @@ class JosrapedidoslistaProducts
         $c['jpl_supplier'] = ['label' => $this->l('Proveedor')];
         $c['jpl_manufacturer'] = ['label' => $this->l('Marca')];
         $c['jpl_weight'] = ['label' => $this->l('Peso'), 'help' => $this->l('Peso de la línea (unidad × cantidad).')];
-        $c['jpl_stock_order'] = ['label' => $this->l('Stock al pedir'), 'help' => $this->l('Stock que había cuando se hizo el pedido.')];
+        $c['jpl_stock_order'] = ['label' => $this->l('Había stock'), 'help' => $this->l('Si al hacer el pedido había stock para servir la línea: «Sí», «No» o cuántas unidades había (2 de 3). PrestaShop no guarda cuánto stock había en total, solo esto.')];
         $c['jpl_cost'] = ['label' => $this->l('Coste'), 'help' => $this->l('Precio de coste por unidad guardado en el pedido; si el pedido no lo tiene, el de la ficha del producto (marcado con *).')];
         $c['jpl_margin'] = ['label' => $this->l('Margen'), 'help' => $this->l('Lo que se gana en la línea sin IVA: (precio sin IVA - coste) × cantidad, y su porcentaje sobre el precio.')];
         $c['jpl_price_excl'] = ['label' => $this->l('Precio sin IVA')];
-        $c['jpl_tax_rate'] = ['label' => $this->l('% IVA')];
+        $c['jpl_tax_rate'] = ['label' => $this->l('% IVA'), 'help' => $this->l('Con recargo de equivalencia sale separado: 21 % + 5,2 % RE.')];
         $c['jpl_discount'] = ['label' => $this->l('Descuento'), 'help' => $this->l('Rebaja de la línea frente al precio sin descuento (precio específico, regla de catálogo...).')];
         if (self::giftActive()) {
             $c['jpl_gift'] = ['label' => $this->l('Regalo'), 'help' => $this->l('Marca las líneas que son regalo (módulo Producto regalo).')];
@@ -83,6 +84,7 @@ class JosrapedidoslistaProducts
             $col['switch'] = !$col['native'] || !empty($col['switch']);
             $col['default'] = $col['native'] ? $id !== 'location' : false;
             $col['help'] = isset($col['help']) ? $col['help'] : '';
+            $col['hideable'] = !empty($col['hideable']);
         }
         unset($col);
 
@@ -178,6 +180,7 @@ class JosrapedidoslistaProducts
         $after = 'total';
         $cols = [];
         $showLocation = false;
+        $hide = [];
         // la primera nativa es el precio: lo que vaya antes se pone delante del precio
         $before = true;
         foreach ($this->getSettings() as $r) {
@@ -187,6 +190,9 @@ class JosrapedidoslistaProducts
                 $before = false;
                 if ($r['id'] === 'location') {
                     $showLocation = $r['on'];
+                }
+                if ($col['hideable'] && !$r['on']) {
+                    $hide[] = $col['anchor'];
                 }
                 continue;
             }
@@ -200,7 +206,7 @@ class JosrapedidoslistaProducts
             ];
         }
 
-        return ['columns' => $cols, 'showLocation' => $showLocation];
+        return ['columns' => $cols, 'showLocation' => $showLocation, 'hide' => $hide];
     }
 
     /**
@@ -214,8 +220,11 @@ class JosrapedidoslistaProducts
         }
         $idLang = (int) Context::getContext()->language->id;
         $p = _DB_PREFIX_;
+        // recargo de equivalencia (módulo equivalencesurcharge): sus impuestos van en líneas aparte en order_detail_tax
+        $reIds = array_values(array_filter(array_map('intval', explode(',', (string) Configuration::get('EQUIVALENCESURCHARGE_RE_TAX_IDS')))));
+        $reSql = $reIds ? '(SELECT SUM(t.rate) FROM `' . $p . 'order_detail_tax` odt INNER JOIN `' . $p . 'tax` t ON t.id_tax = odt.id_tax WHERE odt.id_order_detail = od.id_order_detail AND odt.id_tax IN (' . implode(',', $reIds) . '))' : '0';
         $rows = Db::getInstance()->executeS('
-            SELECT od.*, s.name AS supplier_name, m.name AS manufacturer_name,
+            SELECT od.*, ' . $reSql . ' AS detail_re_rate, s.name AS supplier_name, m.name AS manufacturer_name,
                 IFNULL(NULLIF(pa.wholesale_price, 0), pr.wholesale_price) AS current_cost,
                 (SELECT SUM(t.rate) FROM `' . $p . 'order_detail_tax` odt INNER JOIN `' . $p . 'tax` t ON t.id_tax = odt.id_tax WHERE odt.id_order_detail = od.id_order_detail) AS detail_tax_rate
             FROM `' . $p . 'order_detail` od
@@ -248,6 +257,8 @@ class JosrapedidoslistaProducts
         $out = [];
         foreach ((array) $rows as $r) {
             $qty = (int) $r['product_quantity'];
+            // PrestaShop guarda cuántas unidades de la línea había en stock al pedir (no el stock total)
+            $inStock = (int) $r['product_quantity_in_stock'];
             $price = (float) $r['unit_price_tax_excl'];
             $cost = (float) $r['purchase_supplier_price'] > 0 ? (float) $r['purchase_supplier_price'] : (float) $r['original_wholesale_price'];
             $costMark = '';
@@ -262,6 +273,20 @@ class JosrapedidoslistaProducts
             if ($rate <= 0 && $price > 0) {
                 $rate = ((float) $r['unit_price_tax_incl'] / $price - 1) * 100;
             }
+            // IVA y recargo por separado: 21 % + 5,2 % RE
+            $re = (float) $r['detail_re_rate'];
+            if ($re <= 0 && $reIds) {
+                // pedidos antiguos con IVA y recargo sumados en un solo impuesto
+                foreach (['21' => 5.2, '10' => 1.4, '4' => 0.5] as $iva => $reRate) {
+                    if (abs($rate - ((float) $iva + $reRate)) < 0.001) {
+                        $re = $reRate;
+                        break;
+                    }
+                }
+            }
+            $taxText = $re > 0
+                ? $num($rate - $re, 2) . ' % + ' . $num($re, 2) . ' % ' . $this->l('RE')
+                : $num($rate, 2) . ' %';
             $before = (float) $r['original_product_price'];
             $discount = '';
             // se compara redondeado a céntimos: PrestaShop redondea el precio al editar la línea y no es un descuento
@@ -286,11 +311,11 @@ class JosrapedidoslistaProducts
                 'jpl_supplier' => (string) $r['supplier_name'],
                 'jpl_manufacturer' => (string) $r['manufacturer_name'],
                 'jpl_weight' => (float) $r['product_weight'] > 0 ? $num((float) $r['product_weight'] * $qty, 3) . ' ' . $unit : '',
-                'jpl_stock_order' => (string) (int) $r['product_quantity_in_stock'],
+                'jpl_stock_order' => $inStock >= $qty ? $this->l('Sí') : ($inStock <= 0 ? $this->l('No') : sprintf($this->l('%1$d de %2$d'), $inStock, $qty)),
                 'jpl_cost' => $cost > 0 ? $money($cost) . $costMark : '',
                 'jpl_margin' => $margin,
                 'jpl_price_excl' => $money($price),
-                'jpl_tax_rate' => $num($rate, 2) . ' %',
+                'jpl_tax_rate' => $taxText,
                 'jpl_discount' => $discount,
                 'jpl_gift' => $gift,
             ];
