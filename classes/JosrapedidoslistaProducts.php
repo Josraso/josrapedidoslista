@@ -224,7 +224,7 @@ class JosrapedidoslistaProducts
         $reIds = array_values(array_filter(array_map('intval', explode(',', (string) Configuration::get('EQUIVALENCESURCHARGE_RE_TAX_IDS')))));
         $reSql = $reIds ? '(SELECT SUM(t.rate) FROM `' . $p . 'order_detail_tax` odt INNER JOIN `' . $p . 'tax` t ON t.id_tax = odt.id_tax WHERE odt.id_order_detail = od.id_order_detail AND odt.id_tax IN (' . implode(',', $reIds) . '))' : '0';
         $rows = Db::getInstance()->executeS('
-            SELECT od.*, ' . $reSql . ' AS detail_re_rate, s.name AS supplier_name, m.name AS manufacturer_name,
+            SELECT od.*, ' . $reSql . ' AS detail_re_rate, s.name AS supplier_name, m.name AS manufacturer_name, pl.link_rewrite,
                 IFNULL(NULLIF(pa.wholesale_price, 0), pr.wholesale_price) AS current_cost,
                 (SELECT SUM(t.rate) FROM `' . $p . 'order_detail_tax` odt INNER JOIN `' . $p . 'tax` t ON t.id_tax = odt.id_tax WHERE odt.id_order_detail = od.id_order_detail) AS detail_tax_rate
             FROM `' . $p . 'order_detail` od
@@ -232,6 +232,7 @@ class JosrapedidoslistaProducts
             LEFT JOIN `' . $p . 'product_attribute` pa ON pa.id_product_attribute = od.product_attribute_id AND od.product_attribute_id > 0
             LEFT JOIN `' . $p . 'supplier` s ON s.id_supplier = pr.id_supplier
             LEFT JOIN `' . $p . 'manufacturer` m ON m.id_manufacturer = pr.id_manufacturer
+            LEFT JOIN `' . $p . 'product_lang` pl ON pl.id_product = od.product_id AND pl.id_lang = ' . $idLang . ' AND pl.id_shop = od.id_shop
             WHERE od.id_order = ' . (int) $order->id);
 
         $gifts = [];
@@ -253,6 +254,9 @@ class JosrapedidoslistaProducts
         $unit = Configuration::get('PS_WEIGHT_UNIT');
         // el precio «antes» se enseña igual que la tabla de PrestaShop: con o sin IVA según el pedido
         $withTax = (int) $order->getTaxCalculationMethod() === PS_TAX_INC;
+
+        $link = Context::getContext()->link;
+        $imageType = ImageType::getFormattedName('small');
 
         $out = [];
         foreach ((array) $rows as $r) {
@@ -318,9 +322,33 @@ class JosrapedidoslistaProducts
                 'jpl_tax_rate' => $taxText,
                 'jpl_discount' => $discount,
                 'jpl_gift' => $gift,
+                // vista rápida del listado: precio por unidad como lo enseña PrestaShop, stock de ahora e imagen
+                'jpl_unit_price' => $money($withTax ? $r['unit_price_tax_incl'] : $price),
+                'jpl_stock_now' => (int) $r['product_id'] ? (string) (int) StockAvailable::getQuantityAvailableByProduct((int) $r['product_id'], (int) $r['product_attribute_id'], (int) $r['id_shop']) : '',
+                'jpl_image' => $this->imageUrl($link, $imageType, $r, $idLang),
             ];
         }
 
         return $out;
+    }
+
+    /** miniatura de la combinación (o la portada del producto); vacío si no tiene */
+    private function imageUrl($link, $type, array $r, $idLang)
+    {
+        $idProduct = (int) $r['product_id'];
+        if (!$idProduct || (string) $r['link_rewrite'] === '') {
+            return '';
+        }
+        $idImage = 0;
+        if ((int) $r['product_attribute_id']) {
+            $img = Image::getBestImageAttribute((int) $r['id_shop'], (int) $idLang, $idProduct, (int) $r['product_attribute_id']);
+            $idImage = $img && !empty($img['id_image']) ? (int) $img['id_image'] : 0;
+        }
+        if (!$idImage) {
+            $cover = Image::getCover($idProduct);
+            $idImage = $cover && !empty($cover['id_image']) ? (int) $cover['id_image'] : 0;
+        }
+
+        return $idImage ? $link->getImageLink((string) $r['link_rewrite'], $idProduct . '-' . $idImage, $type) : '';
     }
 }

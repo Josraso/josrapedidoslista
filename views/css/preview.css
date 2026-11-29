@@ -1,0 +1,11 @@
+/* Listado de pedidos: columnas de la vista rápida */
+table.jpl-preview .jpl-hide { display: none !important; }
+table.jpl-preview.jpl-show-location .js-cell-product-stock-location { display: table-cell !important; }
+table.jpl-preview .jpl-cell { vertical-align: middle; }
+table.jpl-preview th.jpl-cell { white-space: nowrap; }
+table.jpl-preview td.jpl-cell { white-space: nowrap; }
+table.jpl-preview td.jpl-jpl_supplier,
+table.jpl-preview td.jpl-jpl_manufacturer,
+table.jpl-preview td.jpl-jpl_discount { white-space: normal; }
+table.jpl-preview td.jpl-jpl_image { padding-top: 2px; padding-bottom: 2px; }
+table.jpl-preview td.jpl-jpl_image img { max-width: 40px; max-height: 40px; border: 1px solid #dfe3e6; border-radius: 3px; }

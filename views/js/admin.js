@@ -1,5 +1,5 @@
 /**
- * Configuración: dos pestañas con la misma forma (listado de pedidos y productos del pedido).
+ * Configuración: tres pestañas con la misma forma (listado de pedidos, vista rápida y productos del pedido).
  *
  * @author    josra
  * @copyright josra

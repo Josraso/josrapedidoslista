@@ -6,7 +6,8 @@
  * nombre. Añade columnas con datos del pedido que PrestaShop guarda pero no
  * muestra (transportista, factura, importes, direcciones...). Todas se
  * pueden filtrar y ordenar. En la ficha del pedido añade columnas a la tabla
- * de productos (EAN13, coste, margen, peso...). La configuración es la misma
+ * de productos (EAN13, coste, margen, peso...), y lo mismo en la vista rápida
+ * que se despliega en el listado. La configuración es la misma
  * para todos los empleados.
  *
  * @author    josra
@@ -20,6 +21,7 @@ if (!defined('_PS_VERSION_')) {
 require_once __DIR__ . '/classes/JosrapedidoslistaUpdater.php';
 require_once __DIR__ . '/classes/JosrapedidoslistaGrid.php';
 require_once __DIR__ . '/classes/JosrapedidoslistaProducts.php';
+require_once __DIR__ . '/classes/JosrapedidoslistaPreview.php';
 
 class Josrapedidoslista extends Module
 {
@@ -35,7 +37,7 @@ class Josrapedidoslista extends Module
     {
         $this->name = 'josrapedidoslista';
         $this->tab = 'administration';
-        $this->version = '1.1.1';
+        $this->version = '1.2.0';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -44,7 +46,7 @@ class Josrapedidoslista extends Module
         parent::__construct();
 
         $this->displayName = $this->l('Columnas del listado de pedidos');
-        $this->description = $this->l('Elige, ordena y renombra las columnas del listado de pedidos y de la tabla de productos del pedido, y añade otras con datos del pedido.');
+        $this->description = $this->l('Elige, ordena y renombra las columnas del listado de pedidos, de su vista rápida y de la tabla de productos del pedido, y añade otras con datos del pedido.');
     }
 
     public function getUpdater()
@@ -65,6 +67,7 @@ class Josrapedidoslista extends Module
         }
         Configuration::deleteByName(self::CFG);
         Configuration::deleteByName(JosrapedidoslistaProducts::CFG);
+        Configuration::deleteByName(JosrapedidoslistaPreview::CFG);
         $this->clearSavedFilters();
         $id = (int) Tab::getIdFromClassName(self::AJAX_CONTROLLER);
         if ($id) {
@@ -79,7 +82,7 @@ class Josrapedidoslista extends Module
     public function fixHooks()
     {
         $ok = true;
-        foreach (['actionOrderGridDefinitionModifier', 'actionOrderGridQueryBuilderModifier', 'displayAdminOrderMain'] as $hook) {
+        foreach (['actionOrderGridDefinitionModifier', 'actionOrderGridQueryBuilderModifier', 'displayAdminOrderMain', 'displayOrderPreview'] as $hook) {
             if (!$this->isRegisteredInHook($hook)) {
                 $ok = $this->registerHook($hook) && $ok;
             }
@@ -110,6 +113,11 @@ class Josrapedidoslista extends Module
     private function products()
     {
         return new JosrapedidoslistaProducts($this);
+    }
+
+    private function preview()
+    {
+        return new JosrapedidoslistaPreview($this, $this->products());
     }
 
     /* ================= hooks ================= */
@@ -143,7 +151,7 @@ class Josrapedidoslista extends Module
         }
     }
 
-    /** Aviso al servidor de actualizaciones y JS de la ficha del pedido */
+    /** Aviso al servidor de actualizaciones y JS de la ficha del pedido y de la vista rápida del listado */
     public function hookActionAdminControllerSetMedia($params)
     {
         $this->getUpdater()->maybePing();
@@ -151,6 +159,12 @@ class Josrapedidoslista extends Module
         if ($controller && isset($controller->controller_name) && $controller->controller_name === 'AdminOrders') {
             $controller->addCSS($this->_path . 'views/css/order.css?v=' . $this->version);
             $controller->addJS($this->_path . 'views/js/order.js?v=' . $this->version);
+            // subido por FTP sin pasar por la actualización: el hook de la vista rápida se registra solo
+            if (!$this->isRegisteredInHook('displayOrderPreview')) {
+                $this->fixHooks();
+            }
+            $controller->addCSS($this->_path . 'views/css/preview.css?v=' . $this->version);
+            $controller->addJS($this->_path . 'views/js/preview.js?v=' . $this->version);
         }
     }
 
@@ -183,6 +197,30 @@ class Josrapedidoslista extends Module
                 . '</script>';
         } catch (\Throwable $e) {
             $this->log('No se pudieron preparar las columnas de la tabla de productos del pedido: ' . $e->getMessage());
+
+            return '';
+        }
+    }
+
+    /** Vista rápida del listado (flecha del pedido): datos de las columnas; el JS rehace la tabla de productos */
+    public function hookDisplayOrderPreview($params)
+    {
+        if (empty($params['order_id'])) {
+            return '';
+        }
+        try {
+            $preview = $this->preview();
+            $cfg = $preview->jsConfig((int) $this->context->language->id);
+            if (!$cfg) {
+                return '';
+            }
+            $cfg['lines'] = $preview->lines((int) $params['order_id'], $cfg['columns']);
+
+            return '<script type="application/json" class="jpl-preview-data">'
+                . json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE)
+                . '</script>';
+        } catch (\Throwable $e) {
+            $this->log('No se pudieron preparar las columnas de la vista rápida del pedido: ' . $e->getMessage());
 
             return '';
         }
@@ -395,7 +433,7 @@ class Josrapedidoslista extends Module
         $updater = $this->getUpdater();
         $out = $updater->processRequest();
         $this->fixHooks();
-        $tab = Tools::getValue('jpl_tab') === 'products' ? 'products' : 'list';
+        $tab = in_array(Tools::getValue('jpl_tab'), ['products', 'preview'], true) ? Tools::getValue('jpl_tab') : 'list';
 
         if (Tools::isSubmit('submitJplReset')) {
             Configuration::deleteByName(self::CFG);
@@ -410,6 +448,13 @@ class Josrapedidoslista extends Module
         } elseif (Tools::isSubmit('submitJplProductsSave')) {
             $tab = 'products';
             $out .= $this->processProductsSave();
+        } elseif (Tools::isSubmit('submitJplPreviewReset')) {
+            $tab = 'preview';
+            Configuration::deleteByName(JosrapedidoslistaPreview::CFG);
+            $out .= $this->displayConfirmation($this->l('La vista rápida del listado vuelve a ser la de PrestaShop: sus columnas, en su orden y con sus nombres.'));
+        } elseif (Tools::isSubmit('submitJplPreviewSave')) {
+            $tab = 'preview';
+            $out .= $this->processPreviewSave();
         }
 
         $this->context->controller->addJqueryUI('ui.sortable');
@@ -449,6 +494,23 @@ class Josrapedidoslista extends Module
             ];
         }
 
+        $vcat = $this->preview()->catalog();
+        $vrows = [];
+        foreach ($this->preview()->getSettings() as $r) {
+            $col = $vcat[$r['id']];
+            $vrows[] = [
+                'id' => $r['id'],
+                'on' => $r['on'],
+                'names' => $r['names'],
+                'label' => $col['label'],
+                'native' => $col['native'],
+                'switch' => $col['switch'],
+                'rename' => $col['rename'],
+                'help' => $col['help'],
+                'search' => Tools::strtolower($col['label'] . ' ' . $r['id']),
+            ];
+        }
+
         $lastOrder = (int) Db::getInstance()->getValue('SELECT MAX(id_order) FROM `' . _DB_PREFIX_ . 'orders`');
         $this->context->smarty->assign([
             'jpl_tab' => $tab,
@@ -462,6 +524,10 @@ class Josrapedidoslista extends Module
             'jpl_total' => count($rows),
             'jpl_prows' => $prows,
             'jpl_pvisible' => count(array_filter($prows, function ($r) {
+                return $r['on'];
+            })),
+            'jpl_vrows' => $vrows,
+            'jpl_vvisible' => count(array_filter($vrows, function ($r) {
                 return $r['on'];
             })),
             'jpl_gift_active' => JosrapedidoslistaProducts::giftActive(),
@@ -489,6 +555,24 @@ class Josrapedidoslista extends Module
         return $this->displayConfirmation($n
             ? sprintf($this->l('Guardado: %d columnas añadidas a la tabla de productos del pedido.'), $n)
             : $this->l('Guardado: la tabla de productos del pedido queda sin columnas añadidas.'));
+    }
+
+    private function processPreviewSave()
+    {
+        $order = Tools::getValue('jpl_order');
+        if (!is_array($order) || !$order) {
+            return $this->displayError($this->l('No se ha guardado: el formulario llegó sin la lista de columnas. Puede que el servidor haya cortado el envío (max_input_vars). Recargue la página e inténtelo de nuevo.'));
+        }
+        $on = Tools::getValue('jpl_on');
+        $names = Tools::getValue('jpl_name');
+        $n = $this->preview()->save($order, is_array($on) ? $on : [], is_array($names) ? $names : []);
+        if ($n === false) {
+            return $this->displayError($this->l('No se ha guardado: la base de datos no aceptó el cambio en la tabla de configuración. Revise que el usuario de MySQL tenga permiso de escritura.'));
+        }
+
+        return $this->displayConfirmation($n
+            ? sprintf($this->l('Guardado: %d columnas añadidas a la vista rápida del listado de pedidos.'), $n)
+            : $this->l('Guardado: la vista rápida del listado queda sin columnas añadidas.'));
     }
 
     private function processSave()

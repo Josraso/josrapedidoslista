@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 — 2026-11-29
+- Nueva pestaña «Vista rápida del listado» en la configuración: columnas de la tabla de productos que sale al desplegar un pedido con la flecha del listado, sin entrar en él.
+- Se pueden añadir imagen, precio por unidad, stock actual, EAN13, referencia y nombre del proveedor, marca, peso, si había stock al pedir, coste, margen, precio sin IVA, % de IVA (con el recargo separado), descuento y regalo.
+- Todas las columnas se ordenan arrastrando o con las flechas, también las de PrestaShop. «Referencia» e «Impuestos» se pueden ocultar, la «Ubicación» se puede dejar siempre visible y los nombres se cambian por idioma.
+
 ## 1.1.1 — 2026-11-25
 - Con recargo de equivalencia, la columna «% IVA» enseña el IVA y el recargo por separado (21 % + 5,2 % RE) en vez de sumados.
 - «Stock al pedir» pasa a llamarse «Había stock» y dice lo que PrestaShop guarda de verdad: si había stock para servir la línea («Sí», «No» o «2 de 3»). Antes enseñaba ese número como si fuera el stock total.
